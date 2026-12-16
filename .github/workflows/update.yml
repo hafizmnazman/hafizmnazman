@@ -10,8 +10,6 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
-    env:
-      GH_TOKEN: ${{ secrets.ACCESS_TOKEN }}
     steps:
       - uses: actions/checkout@v4
 
@@ -20,6 +18,9 @@ jobs:
           python-version: "3.12"
 
       - name: regenerate card
+        # the PAT is only exposed to this step, not to checkout, setup-python or the push
+        env:
+          GH_TOKEN: ${{ secrets.ACCESS_TOKEN }}
         run: |
           if [ -z "$GH_TOKEN" ]; then
             echo "ACCESS_TOKEN secret is not set. Skipping so the card keeps accurate numbers."
