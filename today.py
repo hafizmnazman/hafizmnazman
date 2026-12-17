@@ -104,14 +104,16 @@ def ymd_since(start, now):
 
 THEMES = {
     "dark": {
-        "fg": "#e6edf3", "muted": "#8b949e", "accent": "#4493f8", "art": "#e6edf3",
+        "fg": "#e6edf3", "muted": "#8b949e", "accent": "#4493f8",
+        "ramp": ["#79c0ff", "#4493f8", "#39c5cf"],  # same vertical gradient as banner_dark.svg
         "pos": "#3fb950", "neg": "#f85149",
         "bg": "#0d1117", "border": "#30363d",
         "bar": ["#f85149", "#db6d28", "#d29922", "#3fb950", "#39c5cf", "#4493f8", "#ab7df8", "#8b949e"],
         "langs": ["#4493f8", "#39c5cf", "#3fb950", "#d29922", "#db6d28", "#f85149", "#ab7df8", "#8b949e"],
     },
     "light": {
-        "fg": "#1f2328", "muted": "#667085", "accent": "#0969da", "art": "#24292f",
+        "fg": "#1f2328", "muted": "#667085", "accent": "#0969da",
+        "ramp": ["#218bff", "#0969da", "#1b7c83"],  # same vertical gradient as banner_light.svg
         "pos": "#1a7f37", "neg": "#cf222e",
         "bg": "#ffffff", "border": "#d0d7de",
         "bar": ["#cf222e", "#bc4c00", "#9a6700", "#1a7f37", "#1b7c83", "#0969da", "#8250df", "#667085"],
@@ -122,19 +124,36 @@ THEMES = {
 TAGLINE = "your friendly neighbourhood developer"
 W, H = 850, 508
 GROUP_GAP = 40  # two groups now; wider gaps keep the column balanced with the art
-ART_X, ART_Y0, ART_LEN, ART_FS = 24, 78, 405, 13.5
-ART_LH = 17.9
 LBL_X, VAL_X = 460, 566
 MONO = "ui-monospace,'SFMono-Regular','SF Mono',Menlo,Consolas,'Liberation Mono',monospace"
+
+# Portrait: 100 columns of ▀ ▄ █ (two square pixels per cell) in a 405x410 box.
+# The font is sized so each block overflows its cell a little, so rows never
+# show antialias seams. Consolas █ is 0.55em wide and 1.171em tall, centred
+# 0.3345em above the baseline; Menlo and DejaVu are within a few percent.
+ART_X, ART_TOP, ART_W, ART_H, ART_COLS = 24, 66, 405, 410, 100
+ART_CW = ART_W / ART_COLS
+ART_FONT = "Consolas,Menlo,'DejaVu Sans Mono','Liberation Mono',monospace"
+
+
+def art_metrics(rows):
+    lh = ART_H / rows
+    fs = max(ART_CW / 0.55, (lh + 1.4) / 1.171)
+    return lh, fs, ART_TOP + lh / 2 + 0.3345 * fs
 
 
 def build(theme, art, groups, sync):
     t = THEMES[theme]
+    lh, fs, y0 = art_metrics(len(art))
+    ramp = t["ramp"]
     p = []
-    p.append(f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {W} {H}" width="{W}" height="{H}" role="img" aria-label="Hafiz Azman, ASCII portrait with GitHub stats">')
+    p.append(f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {W} {H}" width="{W}" height="{H}" role="img" aria-label="Hafiz Azman, text-art portrait with GitHub stats">')
+    p.append(f'<defs><linearGradient id="ramp" gradientUnits="userSpaceOnUse" x1="0" y1="{ART_TOP}" x2="0" y2="{ART_TOP + ART_H}">'
+             f'<stop offset="0" stop-color="{ramp[0]}"/><stop offset="0.55" stop-color="{ramp[1]}"/>'
+             f'<stop offset="1" stop-color="{ramp[2]}"/></linearGradient></defs>')
     p.append(f"""<style>
     text {{ font-family: {MONO}; }}
-    .art {{ font-size: {ART_FS}px; fill: {t['art']}; white-space: pre; }}
+    .art {{ font-family: {ART_FONT}; font-size: {fs:.2f}px; fill: url(#ramp); white-space: pre; }}
     .fg  {{ fill: {t['fg']}; font-size: 14px; }}
     .mut {{ fill: {t['muted']}; font-size: 14px; }}
     .acc {{ fill: {t['accent']}; font-size: 14px; }}
@@ -144,8 +163,11 @@ def build(theme, art, groups, sync):
     .sm  {{ font-size: 12px; }}
     </style>""")
     for i, line in enumerate(art):
-        y = ART_Y0 + i * ART_LH
-        p.append(f'<text class="art" x="{ART_X}" y="{y:.1f}" textLength="{ART_LEN}" lengthAdjust="spacing" xml:space="preserve">{line}</text>')
+        line = line.rstrip()
+        if not line:
+            continue
+        y = y0 + i * lh
+        p.append(f'<text class="art" x="{ART_X}" y="{y:.2f}" textLength="{ART_CW * len(line):.2f}" lengthAdjust="spacing" xml:space="preserve">{html.escape(line, quote=False)}</text>')
     p.append(f'<text x="{LBL_X}" y="52" xml:space="preserve"><tspan class="acc b">hafiz@github</tspan><tspan class="mut">:~$</tspan><tspan class="fg"> neofetch</tspan><tspan class="acc">▊<animate attributeName="opacity" values="1;1;0;0" keyTimes="0;0.5;0.5;1" dur="1.2s" repeatCount="indefinite"/></tspan></text>')
     p.append(f'<text class="mut" x="{LBL_X}" y="78" font-style="italic">{TAGLINE}</text>')
     p.append(f'<line x1="{LBL_X}" y1="92" x2="826" y2="92" stroke="{t["muted"]}" stroke-opacity="0.45" stroke-width="1"/>')
