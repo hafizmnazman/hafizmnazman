@@ -127,19 +127,50 @@ GROUP_GAP = 40  # two groups now; wider gaps keep the column balanced with the a
 LBL_X, VAL_X = 460, 566
 MONO = "ui-monospace,'SFMono-Regular','SF Mono',Menlo,Consolas,'Liberation Mono',monospace"
 
-# Portrait: 100 columns of ▀ ▄ █ (two square pixels per cell) in a 405x410 box.
-# The font is sized so each block overflows its cell a little, so rows never
-# show antialias seams. Consolas █ is 0.55em wide and 1.171em tall, centred
-# 0.3345em above the baseline; Menlo and DejaVu are within a few percent.
-ART_X, ART_TOP, ART_W, ART_H, ART_COLS = 24, 66, 405, 410, 100
+# Portrait: 90 columns of ASCII in a 405x410 box, filled with the banner's
+# gradient. Tone comes from a density ramp (sparse to dense) plus - \ | / on
+# strong contours. Each character's opacity follows its rank in the ramp, so
+# the plain-text art files carry the tone by themselves. The ramp is measured
+# and printed by the portrait generator (portrait/render.py, kept outside the
+# repo next to the source photo).
+ART_X, ART_TOP, ART_W, ART_H, ART_COLS = 24, 66, 405, 410, 90
 ART_CW = ART_W / ART_COLS
 ART_FONT = "Consolas,Menlo,'DejaVu Sans Mono','Liberation Mono',monospace"
+ART_RAMP = " `'_;+(1k9D$Q&@"
+ART_EDGES = "-\\|/"
 
 
 def art_metrics(rows):
     lh = ART_H / rows
-    fs = max(ART_CW / 0.55, (lh + 1.4) / 1.171)
+    fs = ART_CW / 0.6
     return lh, fs, ART_TOP + lh / 2 + 0.3345 * fs
+
+
+def art_opacity(c):
+    """Dim for sparse glyphs, full for dense ones and contours, in steps of 0.2."""
+    if c in ART_EDGES or c not in ART_RAMP:
+        return 1.0
+    r = ART_RAMP.index(c) / (len(ART_RAMP) - 1)
+    return round((0.35 + 0.65 * r ** 0.9) * 5) / 5
+
+
+def art_line(line):
+    """One row as runs of equal opacity; spaces ride along with the run they sit in."""
+    runs, cur, buf = [], None, ""
+    for c in line:
+        o = None if c == " " else art_opacity(c)
+        if o is not None and o != cur and buf:
+            runs.append((cur, buf))
+            buf = ""
+        if o is not None:
+            cur = o
+        buf += c
+    runs.append((cur, buf))
+    out = []
+    for o, s in runs:
+        s = html.escape(s, quote=False)
+        out.append(s if o is None or o >= 1 else f'<tspan fill-opacity="{o:g}">{s}</tspan>')
+    return "".join(out)
 
 
 def build(theme, art, groups, sync):
@@ -147,7 +178,7 @@ def build(theme, art, groups, sync):
     lh, fs, y0 = art_metrics(len(art))
     ramp = t["ramp"]
     p = []
-    p.append(f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {W} {H}" width="{W}" height="{H}" role="img" aria-label="Hafiz Azman, text-art portrait with GitHub stats">')
+    p.append(f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {W} {H}" width="{W}" height="{H}" role="img" aria-label="Hafiz Azman, ASCII portrait with GitHub stats">')
     p.append(f'<defs><linearGradient id="ramp" gradientUnits="userSpaceOnUse" x1="0" y1="{ART_TOP}" x2="0" y2="{ART_TOP + ART_H}">'
              f'<stop offset="0" stop-color="{ramp[0]}"/><stop offset="0.55" stop-color="{ramp[1]}"/>'
              f'<stop offset="1" stop-color="{ramp[2]}"/></linearGradient></defs>')
@@ -167,7 +198,7 @@ def build(theme, art, groups, sync):
         if not line:
             continue
         y = y0 + i * lh
-        p.append(f'<text class="art" x="{ART_X}" y="{y:.2f}" textLength="{ART_CW * len(line):.2f}" lengthAdjust="spacing" xml:space="preserve">{html.escape(line, quote=False)}</text>')
+        p.append(f'<text class="art" x="{ART_X}" y="{y:.2f}" textLength="{ART_CW * len(line):.2f}" lengthAdjust="spacing" xml:space="preserve">{art_line(line)}</text>')
     p.append(f'<text x="{LBL_X}" y="52" xml:space="preserve"><tspan class="acc b">hafiz@github</tspan><tspan class="mut">:~$</tspan><tspan class="fg"> neofetch</tspan><tspan class="acc">▊<animate attributeName="opacity" values="1;1;0;0" keyTimes="0;0.5;0.5;1" dur="1.2s" repeatCount="indefinite"/></tspan></text>')
     p.append(f'<text class="mut" x="{LBL_X}" y="78" font-style="italic">{TAGLINE}</text>')
     p.append(f'<line x1="{LBL_X}" y1="92" x2="826" y2="92" stroke="{t["muted"]}" stroke-opacity="0.45" stroke-width="1"/>')
